@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::backend::{AxAction, Backends};
 use crate::lines::{self, Line};
 use crate::media::{self, MediaKind};
+use crate::open::{self, OpenEnv, OpenTarget};
 use crate::owner;
 use crate::plan::{self, Mapping};
 use crate::privacy::{self, CaptureScope, FrameGuard, TargetBinding};
@@ -787,20 +788,40 @@ impl<T: Transport> Client<T> {
         Ok(strongest)
     }
 
-    /// `open "name"`: no input events. A session with a target app opens only
-    /// that app (`Notepad` is `notepad.exe`). Dry-run plans it; the clients
-    /// have no launcher yet, so acting says so instead of acknowledging it.
-    fn open(&self, name: &str) -> Result<Value, String> {
-        let app = |s: &str| s.trim().to_lowercase().trim_end_matches(".exe").to_string();
+    /// `open "name"`: no input events. The name resolves against the
+    /// allowlist in `crate::open` (common apps at known paths, folders
+    /// under the user profile; shell metacharacters and arbitrary paths
+    /// refused). The mode gate already ran: drive reached here only with
+    /// the person's LIVE consent, guide never does. A session with a
+    /// target app opens only that app (`File Explorer` is `explorer`).
+    /// Dry-run plans the resolved target and spawns nothing.
+    fn open(&mut self, name: &str) -> Result<Value, String> {
         if let CaptureScope::Private { name: target, .. } = &self.cfg.scope
-            && app(name) != app(target)
+            && open::canonical_key(name) != open::canonical_key(target)
         {
             return Err("off_target_app".into());
         }
+        let target = open::resolve(name, &OpenEnv::from_env())?;
         if self.cfg.mode == Mode::DryRun {
-            return Ok(json!({ "via": "dry-run", "planned": ["open"] }));
+            return Ok(json!({
+                "via": "dry-run",
+                "planned": [target.describe()],
+                "open": target.kind(),
+            }));
         }
-        Err("bad_command: this client cannot open apps or folders yet".into())
+        if self.cfg.mode == Mode::Background {
+            // The bound app is already open, and Background never steals
+            // the foreground: spawning it again could. Acknowledge it as
+            // open and launch nothing.
+            return Ok(json!({ "via": "already-open", "open": target.kind() }));
+        }
+        let via = self.b.launcher.launch(&target)?;
+        self.log.push(format!("opened {}", target.describe()));
+        let mut observed = json!({ "via": via, "open": target.kind() });
+        if let OpenTarget::App { name, .. } = &target {
+            observed["opened_app"] = json!(name);
+        }
+        Ok(observed)
     }
 
     fn run_element(&mut self, c: &WireCommand, line: &Line) -> Result<Value, String> {

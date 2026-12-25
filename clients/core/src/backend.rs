@@ -1,6 +1,7 @@
 //! The OS seams. Each client implements these for its platform; `fakes`
 //! implements them for tests on any OS.
 
+use crate::open::OpenTarget;
 use crate::plan::PlannedEvent;
 use crate::privacy::{AxNode, CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::protocol::{AxElement, DisplayInfo, Mode};
@@ -91,10 +92,18 @@ pub trait Input {
     }
 }
 
+/// `open "name"`: spawn a target the core already resolved against its
+/// allowlist (`crate::open`), directly and without a shell. Returns the
+/// `observed.via` value.
+pub trait Launcher {
+    fn launch(&mut self, target: &OpenTarget) -> Result<&'static str, String>;
+}
+
 /// Every OS seam a client needs, boxed so the session is OS-neutral.
 pub struct Backends {
     pub capture: Box<dyn Capture>,
     pub ax: Box<dyn Accessibility>,
     pub input: Box<dyn Input>,
     pub probe: Box<dyn ProcessProbe>,
+    pub launcher: Box<dyn Launcher>,
 }

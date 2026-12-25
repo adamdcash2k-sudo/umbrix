@@ -890,18 +890,75 @@ fn a_failed_post_releases_and_so_do_release_all_and_exit() {
 #[test]
 fn open_is_planned_in_dry_run_and_never_leaves_the_target() {
     let open = |name: &str, mode: &str| json!([{"cmd_id": "c1", "line": format!("open \"{name}\""), "frame_seq": 1, "mode": mode}]);
-    let (mut c, mut brain, _) = session(Mode::DryRun, false);
+    // Dry-run resolves against the allowlist and plans it; nothing launches.
+    let (mut c, mut brain, h) = session(Mode::DryRun, false);
     let r = command(&mut brain, &mut c, open("Notepad", "dry-run"));
-    assert_eq!(r[0]["observed"], json!({"via": "dry-run", "planned": ["open"]}));
+    assert_eq!(
+        r[0]["observed"],
+        json!({"via": "dry-run", "planned": ["open notepad"], "open": "app"})
+    );
+    let r = command(&mut brain, &mut c, open("Downloads", "dry-run"));
+    assert_eq!(
+        r[0]["observed"],
+        json!({"via": "dry-run", "planned": ["open folder Downloads"], "open": "folder"})
+    );
+    // Not allowlisted, a shell line, and an arbitrary path all refuse in
+    // dry-run too, so a plan never promises what acting would refuse.
+    for name in ["Spotify", "notepad & calc", "C:\\\\Windows\\\\System32\\\\cmd.exe"] {
+        let r = command(&mut brain, &mut c, open(name, "dry-run"));
+        assert_eq!(r[0]["ok"], json!(false), "{name}: {r:?}");
+        assert!(
+            r[0]["error"].as_str().unwrap().starts_with("open_not_found: "),
+            "{name}: {r:?}"
+        );
+    }
+    assert!(h.launched.borrow().is_empty(), "dry-run launches nothing");
+    // Private/background: another app is off target, and the bound app
+    // itself is not allowlisted by name alone.
     let (mut c, mut brain, h) = session(Mode::Background, true);
     let r = command(&mut brain, &mut c, open("Notepad", "background"));
     assert_eq!(r[0]["error"], json!("off_target_app"));
     let r = command(&mut brain, &mut c, open("fixtureapp.exe", "background"));
-    assert_eq!(
-        r[0]["error"],
-        json!("bad_command: this client cannot open apps or folders yet")
+    assert!(
+        r[0]["error"].as_str().unwrap().starts_with("open_not_found: "),
+        "{r:?}"
     );
     assert!(h.posted.borrow().is_empty());
+    assert!(h.launched.borrow().is_empty());
+}
+
+#[test]
+fn open_launches_allowlisted_apps_and_folders_in_drive() {
+    let open = |name: &str| json!([{"cmd_id": "c1", "line": format!("open \"{name}\""), "frame_seq": 1, "mode": "drive"}]);
+    let (mut c, mut brain, h) = drive_session();
+    let r = command(&mut brain, &mut c, open("notepad"));
+    assert_eq!(
+        r[0]["observed"],
+        json!({"via": "launch", "open": "app", "opened_app": "Notepad"})
+    );
+    let r = command(&mut brain, &mut c, open("Downloads"));
+    assert_eq!(r[0]["observed"], json!({"via": "launch", "open": "folder"}));
+    let launched: Vec<String> = h.launched.borrow().iter().map(|t| t.describe()).collect();
+    assert_eq!(launched, ["open notepad", "open folder Downloads"]);
+    assert!(h.posted.borrow().is_empty(), "open posts no input");
+    // A refused open launches nothing.
+    let r = command(&mut brain, &mut c, open("powershell"));
+    assert_eq!(r[0]["ok"], json!(false), "{r:?}");
+    assert_eq!(h.launched.borrow().len(), 2);
+}
+
+#[test]
+fn open_without_drive_consent_never_launches() {
+    // Drive without the person's LIVE consent: the mode gate refuses
+    // before the launcher is reached.
+    let (mut c, mut brain, h) = session(Mode::Drive, false);
+    let r = command(
+        &mut brain,
+        &mut c,
+        json!([{"cmd_id": "c1", "line": "open \"notepad\"", "frame_seq": 1, "mode": "drive"}]),
+    );
+    assert_eq!(r[0]["error"], json!("bad_command: drive needs consent"));
+    assert!(h.launched.borrow().is_empty());
 }
 
 #[test]

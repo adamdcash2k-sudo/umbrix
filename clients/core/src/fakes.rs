@@ -6,7 +6,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::backend::{Accessibility, AxAction, Backends, Capture, Frame, Input};
+use crate::backend::{Accessibility, AxAction, Backends, Capture, Frame, Input, Launcher};
+use crate::open::OpenTarget;
 use crate::plan::{Held, PlannedEvent};
 use crate::privacy::{AxNode, CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
 use crate::protocol::{AxElement, DisplayInfo, Mode};
@@ -189,6 +190,19 @@ impl FakeInput {
     }
 }
 
+/// Records what `open` would launch; spawns nothing.
+#[derive(Default)]
+pub struct FakeLauncher {
+    pub launched: Rc<RefCell<Vec<OpenTarget>>>,
+}
+
+impl Launcher for FakeLauncher {
+    fn launch(&mut self, target: &OpenTarget) -> Result<&'static str, String> {
+        self.launched.borrow_mut().push(target.clone());
+        Ok("launch")
+    }
+}
+
 #[derive(Default, Clone)]
 pub struct FakeProbe {
     pub alive: Rc<RefCell<HashMap<u32, u64>>>,
@@ -216,6 +230,8 @@ pub struct FakeHandles {
     pub plans: Rc<RefCell<Vec<CapturePlan>>>,
     pub opens_during_grab: Rc<RefCell<Vec<[f64; 4]>>>,
     pub hidden: Rc<RefCell<Vec<Vec<[f64; 4]>>>>,
+    /// Every target `open` launched, in order.
+    pub launched: Rc<RefCell<Vec<OpenTarget>>>,
 }
 
 /// Fake backends. `target` makes the fake capture report frames from that
@@ -234,6 +250,7 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
     }
     let ax = FakeAccessibility::default();
     let input = FakeInput::default();
+    let launcher = FakeLauncher::default();
     let handles = FakeHandles {
         grabs: capture.grabs.clone(),
         tree: ax.tree.clone(),
@@ -249,6 +266,7 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
         plans: capture.plans.clone(),
         opens_during_grab: capture.opens_during_grab.clone(),
         hidden: capture.hidden.clone(),
+        launched: launcher.launched.clone(),
     };
     (
         Backends {
@@ -256,6 +274,7 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
             ax: Box::new(ax),
             input: Box::new(input),
             probe: Box::new(probe),
+            launcher: Box::new(launcher),
         },
         handles,
     )

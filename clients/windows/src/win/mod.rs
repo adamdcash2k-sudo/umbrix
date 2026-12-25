@@ -9,6 +9,7 @@ pub mod monitor;
 pub mod probe;
 
 use freefall_client_core::backend::Backends;
+use freefall_client_core::open::SystemLauncher;
 use freefall_client_core::privacy::TargetBinding;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx};
 use windows::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
@@ -58,5 +59,6 @@ pub fn backends(target: Option<TargetBinding>, background: bool) -> Result<Backe
         ax: Box::new(ax::WinAx::new(background)?),
         input: Box::new(input::WinInput::default()),
         probe: Box::new(probe::WinProbe),
+        launcher: Box::new(SystemLauncher),
     })
 }

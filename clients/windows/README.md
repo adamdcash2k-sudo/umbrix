@@ -74,6 +74,11 @@ after the person types LIVE for that task. Dry-run stays the default.
 Destructive lines the brain flags (close, delete, send) ask at the terminal
 (`ConfirmPolicy::AskTerminal`); anything but an explicit `yes` denies.
 Esc twice stops everything, and touching mouse/keyboard takes over.
+`open "name"` launches an allowlisted app (notepad, calculator, paint,
+explorer, chrome, edge, reaper) from its known install paths, or a folder
+under the user profile, spawned directly with no shell; anything else is
+refused (`open_not_found`). Dry-run plans the resolved target and launches
+nothing.
 
 The session sends `platform: "windows"` in `session.create`, so the brain plans
 ctrl shortcuts (`cmd` is the Windows key there), the safety gate confirms
