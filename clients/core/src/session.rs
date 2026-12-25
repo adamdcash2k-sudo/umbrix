@@ -490,7 +490,22 @@ impl<T: Transport> Client<T> {
                 self.run_queue()?;
             }
             BrainEvent::ConfirmRequest(r) => {
-                let approved = self.cfg.confirm == ConfirmPolicy::Approve && !self.stopped;
+                let approved = !self.stopped
+                    && match self.cfg.confirm {
+                        ConfirmPolicy::Approve => true,
+                        ConfirmPolicy::Deny => false,
+                        ConfirmPolicy::AskTerminal => {
+                            use std::io::Write;
+                            eprint!(
+                                "\nUmbrix wants to: {}\nAllow it? Type yes to allow, anything else denies: ",
+                                r.summary
+                            );
+                            let _ = std::io::stderr().flush();
+                            let mut answer = String::new();
+                            std::io::stdin().read_line(&mut answer).is_ok()
+                                && answer.trim().eq_ignore_ascii_case("yes")
+                        }
+                    };
                 // The summary is the line asked about: a typed value prints as its length.
                 self.log
                     .push(without_typed_text(&format!("confirm {:?}: {}", approved, r.summary)));

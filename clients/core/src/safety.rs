@@ -132,6 +132,9 @@ pub enum ConfirmPolicy {
     #[default]
     Deny,
     Approve,
+    /// Umbrix: ask the person at the terminal; anything but an explicit
+    /// yes denies. Destructive lines (close, delete, send) land here.
+    AskTerminal,
 }
 
 /// May a command with `cmd_mode` run in a session in `session_mode`?

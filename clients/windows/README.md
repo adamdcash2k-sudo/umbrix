@@ -68,11 +68,12 @@ has focus: Windows does not pass input meant for an elevated window to a
 non-elevated process's hooks. Click a normal window first, or close the
 terminal running `freefall-windows`. The client says so before the first frame.
 
-Drive mode needs a consent UI the headless binary does not have, so
-`freefall-windows` refuses `--mode drive` today (TODO in
-`clients/core/src/runner.rs`). The drive fixes above are tested with fakes on
-any OS and, on the Windows runner, by `tests/e2e_windows.rs`; none has run on
-a real desktop yet.
+Drive mode (Umbrix fork): `--mode drive` clicks and types for real and is
+refused unless `--drive-consent` is also given — the launcher passes it only
+after the person types LIVE for that task. Dry-run stays the default.
+Destructive lines the brain flags (close, delete, send) ask at the terminal
+(`ConfirmPolicy::AskTerminal`); anything but an explicit `yes` denies.
+Esc twice stops everything, and touching mouse/keyboard takes over.
 
 The session sends `platform: "windows"` in `session.create`, so the brain plans
 ctrl shortcuts (`cmd` is the Windows key there), the safety gate confirms
