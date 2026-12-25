@@ -503,7 +503,7 @@ impl<T: Transport> Client<T> {
                             let _ = std::io::stderr().flush();
                             let mut answer = String::new();
                             std::io::stdin().read_line(&mut answer).is_ok()
-                                && answer.trim().eq_ignore_ascii_case("yes")
+                                && answer.trim().trim_start_matches('\u{feff}').trim().eq_ignore_ascii_case("yes")
                         }
                     };
                 // The summary is the line asked about: a typed value prints as its length.
